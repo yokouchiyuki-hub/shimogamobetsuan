@@ -40,11 +40,13 @@
   // 全幅写真: DELTA
   &--delta .p-band__caption [data-lang="ja"] { display: none; }
 
-  // 全幅写真: 川辺(DELTA と左右逆の組み。左上に縦書き、左下に英文)。「川辺」は見出しの右に小さく添える
+  // 全幅写真: 川辺(DELTA と左右逆の組み。左上に縦書き、右下に英文)。「川辺」は見出しの右に小さく添える
   // 左上の空は明るく白い文字が沈むので、左側を少し暗くし、文字に影を付ける
   &--walk {
     &::after { background: linear-gradient(to right, rgba(0, 0, 0, .42), transparent 34%), linear-gradient(to top, rgba(0, 0, 0, .5), transparent 42%), linear-gradient(to bottom, rgba(0, 0, 0, .32), transparent 38%); }
     .p-band__ja { right: auto; left: var(--gutter); }
+    // 英文は日英どちらの表示でも、右下に2行で出す。右下に固定の「内覧予約」と重ならないよう、その上に置く
+    .p-band__caption { left: auto; right: var(--gutter); bottom: fluid(92, 104); text-align: right; span { display: block; } }
     .p-band__ja, .p-band__caption { text-shadow: 0 0 14px rgba(0, 0, 0, .55), 0 1px 3px rgba(0, 0, 0, .45); }
   }
   &__ja-label {
