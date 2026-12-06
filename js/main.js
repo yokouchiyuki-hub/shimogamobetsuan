@@ -716,6 +716,24 @@
     }
   }
 
+  /* ---------- VIEW 帯: 今の写真と桜の写真を、画面に入ってから3秒ごとにクロスフェード(フェード 1.6秒) ---------- */
+  var xfade = doc.querySelector('[data-xfade]');
+  if (xfade && 'IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    var xfTimer = null;
+    var xfStep = function () {
+      xfade.classList.toggle('is-alt');
+      xfTimer = setTimeout(xfStep, 3000 + 1600);  // 切り替わり終えてから3秒見せる
+    };
+    new IntersectionObserver(function (entries) {
+      if (entries[0].isIntersecting) {
+        if (!xfTimer) xfTimer = setTimeout(xfStep, 3000);
+      } else {
+        clearTimeout(xfTimer);
+        xfTimer = null;
+      }
+    }, { threshold: 0.3 }).observe(xfade);
+  }
+
   /* ---------- FV 動画 ---------- */
   var video = doc.querySelector('.p-fv__video');
   if (video) {

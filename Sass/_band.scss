@@ -101,6 +101,19 @@
     .p-band__foot .p-text, .p-band__foot .p-caption { text-shadow: 0 1px 10px rgba(0, 0, 0, .55); }
   }
 
+  // VIEW: 今の写真の上に、同じ画角の桜の写真を重ねる。JS が3秒ごとに .is-alt を付け外しして、ふわっと切り替える
+  &__alt {
+    position: absolute;
+    inset: 0 0 auto 0;
+    opacity: 0;
+    transition: opacity 1.6s ease-in-out;
+    .is-alt > & { opacity: 1; }
+  }
+  // キャプションも写真に合わせて切り替える
+  &__cap-alt { display: none; }
+  &.is-alt &__cap-now { display: none; }
+  &.is-alt &__cap-alt { display: inline; }
+
   // 全幅写真: NIGHT(川面の灯りの動画。ポスター画像の上に重ね、再生が始まったらふわっと出す)
   &__video {
     position: absolute;
@@ -138,6 +151,7 @@
     &--view::after { bottom: auto; height: 66vw; background: linear-gradient(to bottom, rgba(0, 0, 0, .72), transparent 55%); }
     &--view .p-band__foot { position: relative; inset: auto; padding: 32px var(--gutter) 48px; background: $c-sumi; flex-direction: column; align-items: flex-start; gap: 14px; }
     &--view .p-caption { text-align: left; max-width: none; }
+    &--view .p-band__alt { height: 66vw; }  // 下の墨地には重ねず、写真の範囲だけ
   }
   @include mq(768) {
     height: auto;
@@ -145,8 +159,10 @@
     &--view { aspect-ratio: auto; }  // 上の 3 / 4 に負けないよう、VIEW 帯は高さを中身(写真 + 下の文字)で決める
     &--view picture { height: 125vw; }
     &--view::after { height: 125vw; }
+    &--view .p-band__alt { height: 125vw; }
     &--view .p-band__foot { padding: 28px var(--gutter) 44px; }
-    &--loop { aspect-ratio: 4 / 5; min-height: 0; }  // 最小の高さ 420px が比率で横幅に移り、幅 320px の端末で横にはみ出すのを防ぐ
+    &--loop { aspect-ratio: 4 / 5; min-height: 0; }
+    &--dusk { aspect-ratio: 4 / 3; }  // 横長のパノラマ写真。建物と川沿いの道が両方入るよう、横長のまま見せる  // 最小の高さ 420px が比率で横幅に移り、幅 320px の端末で横にはみ出すのを防ぐ
   }
 }
 
