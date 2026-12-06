@@ -120,7 +120,7 @@
     .p-band__foot .p-text, .p-band__foot .p-caption { text-shadow: 0 1px 10px rgba(0, 0, 0, .55); }
   }
 
-  // VIEW: 今の写真の上に、同じ画角の桜の写真を重ねる。JS が3.5秒ごとに .is-alt を付け外しして、ふわっと切り替える
+  // VIEW: 今の写真の上に、同じ画角の桜の写真を重ねる。JS が2秒ごとに .is-alt を付け外しして、ふわっと切り替える
   &__alt {
     position: absolute;
     inset: 0 0 auto 0;

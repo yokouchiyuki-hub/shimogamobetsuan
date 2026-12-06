@@ -716,17 +716,17 @@
     }
   }
 
-  /* ---------- VIEW 帯: 今の写真と桜の写真を、画面に入ってから3.5秒ごとにクロスフェード(フェード 2.1秒) ---------- */
+  /* ---------- VIEW 帯: 今の写真と桜の写真を、画面に入ってから2秒ごとにクロスフェード(フェード 2.1秒) ---------- */
   var xfade = doc.querySelector('[data-xfade]');
   if (xfade && 'IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     var xfTimer = null;
     var xfStep = function () {
       xfade.classList.toggle('is-alt');
-      xfTimer = setTimeout(xfStep, 3500 + 2100);  // 切り替わり終えてから3.5秒見せる
+      xfTimer = setTimeout(xfStep, 2000 + 2100);  // 切り替わり終えてから2秒見せる
     };
     new IntersectionObserver(function (entries) {
       if (entries[0].isIntersecting) {
-        if (!xfTimer) xfTimer = setTimeout(xfStep, 3500);
+        if (!xfTimer) xfTimer = setTimeout(xfStep, 2000);
       } else {
         clearTimeout(xfTimer);
         xfTimer = null;
