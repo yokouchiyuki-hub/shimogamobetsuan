@@ -101,12 +101,12 @@
     .p-band__foot .p-text, .p-band__foot .p-caption { text-shadow: 0 1px 10px rgba(0, 0, 0, .55); }
   }
 
-  // VIEW: 今の写真の上に、同じ画角の桜の写真を重ねる。JS が3秒ごとに .is-alt を付け外しして、ふわっと切り替える
+  // VIEW: 今の写真の上に、同じ画角の桜の写真を重ねる。JS が3.5秒ごとに .is-alt を付け外しして、ふわっと切り替える
   &__alt {
     position: absolute;
     inset: 0 0 auto 0;
     opacity: 0;
-    transition: opacity 1.6s ease-in-out;
+    transition: opacity 2.1s ease-in-out;
     .is-alt > & { opacity: 1; }
   }
   // キャプションも写真に合わせて切り替える
@@ -126,6 +126,7 @@
   }
   // 動画の帯(night / water / dusk 共通)
   &--water, &--dusk { height: min(70vh, 48vw); }
+  &--dusk img { object-position: 72% center; }  // 画面が狭くなるほど右(川と小道)を残す。左の建物から切れていく
   &--loop {
     &::after { background: rgba(0, 0, 0, .28); }
     .p-band__center {
@@ -162,7 +163,7 @@
     &--view .p-band__alt { height: 125vw; }
     &--view .p-band__foot { padding: 28px var(--gutter) 44px; }
     &--loop { aspect-ratio: 4 / 5; min-height: 0; }
-    &--dusk { aspect-ratio: 4 / 3; }  // 横長のパノラマ写真。建物と川沿いの道が両方入るよう、横長のまま見せる  // 最小の高さ 420px が比率で横幅に移り、幅 320px の端末で横にはみ出すのを防ぐ
+    &--dusk { aspect-ratio: 4 / 3; }  // SP は川と小道のあたりを切り抜いた写真(dusk_takano_sp)を横長で見せる  // 最小の高さ 420px が比率で横幅に移り、幅 320px の端末で横にはみ出すのを防ぐ
   }
 }
 
