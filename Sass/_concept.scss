@@ -2,12 +2,12 @@
 
 // CONCEPT: 写真が先(見出し → コラージュ → 文章 → 概要 → 現在の現場)
 .p-concept {
-  // 冒頭の3枚(PC・タブレット): 大1枚(左、約6割) + 小2枚(右、縦に積む)。間隔は 6px、画面の左右の端まで使う。
+  // 冒頭の3枚(PC・タブレット): 縦長の大1枚(左、3:4) + 横長の小2枚(右、4:3 を縦に積む)。間隔は 6px、画面の左右の端まで使う。
   // 左の高さは右2枚の高さ + 6px にぴったりそろえる。キャプションは写真の箱の外(組みの下)にまとめて置く
   &__collage {
     container-type: inline-size;
     display: grid;
-    grid-template-columns: 3fr 2fr;
+    grid-template-columns: 9fr 8fr;  // 左 3:4 の高さ = 右 4:3 ×2 の高さになる比率
     gap: 6px;
     margin: 0 calc(var(--gutter) * -1);
   }
@@ -16,14 +16,13 @@
   &__photo--a { grid-column: 1; grid-row: 1 / span 2; }
   &__photo--b { grid-column: 2; grid-row: 1; }
   &__photo--c { grid-column: 2; grid-row: 2; }
-  &__photo--b img, &__photo--c img { aspect-ratio: 3 / 2; }
-  &__photo--b img { object-position: center 35%; }  // 縦長の正面は、窓が見える範囲で横長に切り抜く
-  // 左の高さ = 右の小2枚(幅 = (全幅 - 6px) × 2/5、比率 3:2) の高さ + 6px
-  &__photo--a img { height: calc(((100cqw - 6px) * 2 / 5) * 4 / 3 + 6px); }
+  &__photo--b img, &__photo--c img { aspect-ratio: 4 / 3; }
+  // 左の高さ = 右の小2枚(幅 = (全幅 - 6px) × 8/17、比率 4:3) の高さ + 6px
+  &__photo--a img { height: calc(((100cqw - 6px) * 8 / 17) * 3 / 2 + 6px); }
   &__photo--a .p-caption, &__photo--b .p-caption, &__photo--c .p-caption { display: none; }  // 組みの下の行で見せる(SP は各写真の下)
   &__captions {
     display: grid;
-    grid-template-columns: 3fr 2fr;
+    grid-template-columns: 9fr 8fr;
     gap: 6px;
     margin-top: 8px;
     .p-caption { margin: 0; min-height: 1.6em; }
@@ -139,8 +138,7 @@
     // キャプションは写真の下に1行で、左右に gutter の余白
     &__collage { display: flex; flex-direction: column; container-type: normal; }
     &__photo--a img { height: auto; aspect-ratio: 4 / 5; }
-    &__photo--b img { aspect-ratio: 4 / 5; }
-    &__photo--c img { aspect-ratio: 4 / 3; }
+    &__photo--b img, &__photo--c img { aspect-ratio: 4 / 3; }
     &__photo--a .p-caption, &__photo--b .p-caption, &__photo--c .p-caption { display: block; }
     &__captions { display: none; }
     &__site-list { container-type: normal; }
