@@ -1,0 +1,46 @@
+# 置き場所: shimogamobetsuan リポジトリの .github/workflows/deploy_shimogamobetsuan.yml
+# main への push で https://pr-h.jp/shimogamobetsuan/ に FTP デプロイ（hase_lp と同じ仕組み）
+# 必要な Secret: FTP_HOST / FTP_USERNAME / FTP_PASSWORD（hase_LP と同じ値）
+# send-config.php（宛先）はリポジトリに入れず、サーバーの同フォルダへ手で1回置く。
+# FTP-Deploy-Action は自分が上げていないファイルを消さないので、手置きの send-config.php は残る。
+name: Deploy shimogamobetsuan via FTP
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  web-deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: FTP Deploy
+      uses: SamKirkland/FTP-Deploy-Action@v4.3.0
+      with:
+        server: ${{ secrets.FTP_HOST }}
+        username: ${{ secrets.FTP_USERNAME }}
+        password: ${{ secrets.FTP_PASSWORD }}
+        local-dir: './'
+        # WordPress と同階層 -> ルート .htaccess の rewrite で pr-h.jp/shimogamobetsuan/ に出る
+        server-dir: '/default/corporate/test/wp-test/wordpress/shimogamobetsuan/'
+        exclude: |
+          **/.git/**
+          **/.git*
+          **/.github/**
+          **/.DS_Store
+          **/*.css.map
+          node_modules/**
+          Sass/**
+          research/**
+          v1/**
+          v2/**
+          v3/**
+          send-config.sample.php
+          .claude/**
+          .agent/**
