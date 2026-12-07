@@ -5,7 +5,7 @@
  * - フォーム(js/main.js)から POST で受け取り、
  *   1) 担当者のアドレスへメールで知らせる(返信するとお客様に届く)
  *   2) お客様へ受付の自動返信メールを送る(日本語表示なら日本語、英語表示なら英語)
- * - 宛先・差出人は同じフォルダの send-config.php に書く(公開リポジトリには入れない。見本は send-config.sample.php)。
+ * - 宛先・差出人・送信方法(SMTP)は同じフォルダの send-config.php に書く(公開リポジトリには入れない。見本は send-config.sample.php)。
  * - 宛先はサーバー側で固定。フォームから担当者の宛先を変えることはできない。
  * - 返事は JSON。成功 {"ok":true} / 失敗は 4xx・5xx。
  */
@@ -143,8 +143,15 @@ $sentAt = (new DateTimeImmutable('now', new DateTimeZone('Asia/Tokyo')))->format
 mb_language('uni');
 mb_internal_encoding('UTF-8');
 
+// 送信の方法(send-config.php の 'smtp')
+// - 'smtp' があれば、Google Workspace などの SMTP サーバー経由で送る。Google が DKIM 署名を付けるので、
+//   差出人を noreply@prhome.co.jp にすれば SPF・DKIM・DMARC がそろい、迷惑メールに入りにくい。
+// - 'smtp' がない、または SMTP で送れなかったときは、このサーバーの sendmail(mail())で送る(問い合わせを落とさないため)。
+$smtp = is_array($config['smtp'] ?? null) && ($config['smtp']['host'] ?? '') !== '' ? $config['smtp'] : null;
+
 function sendMail(string $to, string $subject, string $body, string $fromName, string $fromAddr, ?string $replyTo = null): bool
 {
+    global $smtp;
     // 英数字だけの名前は "" で囲む(( ) や , が名前の一部として扱われるように)
     $name = preg_match('/^[\x20-\x7E]+$/', $fromName)
         ? '"' . addcslashes($fromName, '"\\') . '"'
@@ -158,13 +165,119 @@ function sendMail(string $to, string $subject, string $body, string $fromName, s
     if ($replyTo !== null) {
         $headers['Reply-To'] = $replyTo;
     }
-    // 件名・本文は UTF-8 の BASE64 にして自分で組み立て、mail() で送る(PHP の版による mb_send_mail の違いに左右されないように)。
-    // -f で配送上の差出人(Return-Path)も noreply@pr-h.jp にする。付けないとサーバー既定(apache@サーバー名)になり、
-    // 受信側の SPF 認証が pr-h.jp で行われず、差出人とも一致しないため迷惑メールに入りやすい。
-    // (mb_send_mail は PHP の版によって5番目の引数 -f を sendmail に渡さないことがあるため使わない)
+    // 件名・本文は UTF-8 の BASE64 にして自分で組み立てる(PHP の版による mb_send_mail の違いに左右されないように)。
     $subject = mb_encode_mimeheader(preg_replace('/[\r\n]+/', ' ', $subject), 'UTF-8', 'B', "\r\n");
     $body = chunk_split(base64_encode(str_replace("\n", "\r\n", $body)), 76, "\r\n");
+
+    if ($smtp !== null) {
+        $rcpts = array_map('trim', explode(',', $to));
+        $domain = substr(strrchr($fromAddr, '@'), 1);
+        $head = ['Date' => date('r'), 'To' => implode(', ', $rcpts), 'Subject' => $subject]
+            + $headers
+            + ['Message-ID' => '<' . bin2hex(random_bytes(16)) . '@' . $domain . '>'];
+        $data = '';
+        foreach ($head as $k => $v) {
+            $data .= $k . ': ' . $v . "\r\n";
+        }
+        $data .= "\r\n" . $body;
+        $err = smtpSend($smtp, $fromAddr, $rcpts, $data);
+        if ($err === null) {
+            return true;
+        }
+        error_log('[shimogamobetsuan send.php] SMTP failed, falling back to mail(): ' . $err);
+    }
+    // -f で配送上の差出人(Return-Path)も差出人アドレスにする。付けないとサーバー既定(apache@サーバー名)になり、
+    // 受信側の SPF 認証が差出人のドメインで行われず、迷惑メールに入りやすい。
+    // (mb_send_mail は PHP の版によって5番目の引数 -f を sendmail に渡さないことがあるため使わない)
     return mail($to, $subject, $body, $headers, '-f' . $fromAddr);
+}
+
+// SMTP で1通送る。成功なら null、失敗ならその理由(パスワードは含めない)を返す。
+// 587 は STARTTLS、465 は最初から TLS。user が空なら認証しない(Google の SMTP リレーで、このサーバーの IP を許可した場合)。
+function smtpSend(array $c, string $from, array $rcpts, string $data): ?string
+{
+    $host = (string)$c['host'];
+    $port = (int)($c['port'] ?? 587);
+    $user = (string)($c['user'] ?? '');
+    $pass = (string)($c['pass'] ?? '');
+    $helo = (string)($c['helo'] ?? ($_SERVER['SERVER_NAME'] ?? 'localhost'));
+    $timeout = (int)($c['timeout'] ?? 15);
+    $ssl = ['peer_name' => $host, 'verify_peer' => true, 'verify_peer_name' => true];
+    if (!empty($c['cafile'])) {
+        $ssl['cafile'] = (string)$c['cafile'];  // 通常は不要(サーバーの既定の証明書で確かめる)
+    }
+    $tlsCtx = stream_context_create(['ssl' => $ssl]);
+    $fp = @stream_socket_client(($port === 465 ? 'ssl://' : 'tcp://') . $host . ':' . $port, $errno, $errstr, $timeout, STREAM_CLIENT_CONNECT, $tlsCtx);
+    if (!$fp) {
+        return "connect {$host}:{$port}: {$errstr} ({$errno})";
+    }
+    stream_set_timeout($fp, $timeout);
+    // 応答を読む(複数行の応答は「250-」が続き、最後が「250 」)
+    $read = static function () use ($fp): array {
+        $text = '';
+        while (($line = fgets($fp, 1024)) !== false) {
+            $text .= $line;
+            if (strlen($line) < 4 || $line[3] === ' ') {
+                break;
+            }
+        }
+        return [(int)substr($text, 0, 3), trim($text)];
+    };
+    $cmd = static function (string $line, array $ok, string $label = '') use ($fp, $read): ?string {
+        fwrite($fp, $line . "\r\n");
+        [$code, $text] = $read();
+        return in_array($code, $ok, true) ? null : ($label !== '' ? $label : strtok($line, ' ')) . ': ' . $text;
+    };
+    $fail = static function (string $msg) use ($fp): string {
+        @fwrite($fp, "QUIT\r\n");
+        fclose($fp);
+        return $msg;
+    };
+
+    [$code, $text] = $read();
+    if ($code !== 220) {
+        return $fail('greeting: ' . $text);
+    }
+    if ($e = $cmd('EHLO ' . $helo, [250])) {
+        return $fail($e);
+    }
+    if ($port !== 465) {
+        if ($e = $cmd('STARTTLS', [220])) {
+            return $fail($e);
+        }
+        if (!stream_socket_enable_crypto($fp, true, STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | (defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT') ? STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT : 0))) {
+            return $fail('STARTTLS: handshake failed');
+        }
+        if ($e = $cmd('EHLO ' . $helo, [250])) {
+            return $fail($e);
+        }
+    }
+    if ($user !== '') {
+        if (($e = $cmd('AUTH LOGIN', [334]))
+            || ($e = $cmd(base64_encode($user), [334], 'AUTH user'))
+            || ($e = $cmd(base64_encode($pass), [235], 'AUTH pass'))) {
+            return $fail($e);
+        }
+    }
+    if ($e = $cmd('MAIL FROM:<' . $from . '>', [250])) {
+        return $fail($e);
+    }
+    foreach ($rcpts as $r) {
+        if ($e = $cmd('RCPT TO:<' . $r . '>', [250, 251])) {
+            return $fail($e);
+        }
+    }
+    if ($e = $cmd('DATA', [354])) {
+        return $fail($e);
+    }
+    // 行頭の「.」は「..」にする(SMTP の決まり)
+    $data = preg_replace('/^\./m', '..', rtrim($data, "\r\n"));
+    if ($e = $cmd($data . "\r\n.", [250], 'DATA end')) {
+        return $fail($e);
+    }
+    @fwrite($fp, "QUIT\r\n");
+    fclose($fp);
+    return null;
 }
 
 // ---------- 1) 担当者への通知 ----------
