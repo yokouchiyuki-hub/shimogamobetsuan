@@ -50,7 +50,9 @@
     aspect-ratio: 2772 / 1238;  // いちばん縦長の3階が100%でちょうど収まる高さ
     max-height: 62vh;
     max-height: 62dvh;
-    overscroll-behavior: contain;
+    // contain にすると、図の上でホイールを回してもポップアップ全体が動かず、画面の低いPC(高さ900px以下)で下の注記と「内覧予約」まで行けない。
+    // 図の端まで来たらポップアップ全体のスクロールに引き継ぐ(後ろのページは html:has(.p-planmodal[open]) で止めてある)
+    overscroll-behavior: auto;
     background: #FDFBF6;
     .c-plan__box { flex: none; margin: auto; width: calc(100% * var(--plan-zoom, 1)); }  // 100% のときは枠の上下中央に
     &.is-pannable { cursor: grab; }
