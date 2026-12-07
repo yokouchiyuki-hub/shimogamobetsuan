@@ -2,9 +2,11 @@
 /**
  * 下鴨別庵 お問い合わせフォームの送信先(本番サーバー pr-h.jp 用)
  *
- * - フォーム(js/main.js)から POST で受け取り、担当者のアドレスへメールで知らせる。
+ * - フォーム(js/main.js)から POST で受け取り、
+ *   1) 担当者のアドレスへメールで知らせる(返信するとお客様に届く)
+ *   2) お客様へ受付の自動返信メールを送る(日本語表示なら日本語、英語表示なら英語)
  * - 宛先・差出人は同じフォルダの send-config.php に書く(公開リポジトリには入れない。見本は send-config.sample.php)。
- * - 宛先はサーバー側で固定。フォームから宛先を変えることはできない。
+ * - 宛先はサーバー側で固定。フォームから担当者の宛先を変えることはできない。
  * - 返事は JSON。成功 {"ok":true} / 失敗は 4xx・5xx。
  */
 
@@ -65,7 +67,11 @@ if (field('website') !== '') {
     respond(200, ['ok' => true]);
 }
 
-$types = ['viewing' => '内覧予約', 'brochure' => '資料請求', 'question' => 'その他のご質問'];
+$types = [
+    'viewing' => ['ja' => '内覧予約', 'en' => 'Private viewing'],
+    'brochure' => ['ja' => '資料請求', 'en' => 'Brochure'],
+    'question' => ['ja' => 'その他のご質問', 'en' => 'Other question'],
+];
 $type = field('type', 20);
 $family = field('family', 60);
 $given = field('given', 60);
@@ -77,41 +83,84 @@ if (!isset($types[$type]) || $family === '' || $given === '' || $agree === ''
     respond(422, ['ok' => false, 'error' => 'invalid']);
 }
 
+// 同じ人(IP)からの送信は1時間に10回まで(自動返信を悪用した大量送信よけ)
+$ipKey = hash('sha256', (string)($_SERVER['REMOTE_ADDR'] ?? '') . '|shimogamobetsuan');
+$rateFile = sys_get_temp_dir() . '/sgb_form_' . $ipKey;
+$now = time();
+$hits = [];
+if (is_file($rateFile)) {
+    $hits = array_filter(array_map('intval', explode(',', (string)file_get_contents($rateFile))), static fn($t) => $t > $now - 3600);
+}
+if (count($hits) >= 10) {
+    respond(429, ['ok' => false, 'error' => 'rate']);
+}
+$hits[] = $now;
+@file_put_contents($rateFile, implode(',', $hits), LOCK_EX);
+
+$isEn = field('lang', 5) === 'en';
 $kana = field('kana', 120);
 $tel = field('tel', 40);
 $message = field('message', 4000, true);
 $country = field('country_label', 80) ?: field('country', 10);
 if (field('country') === 'OTHER') {
-    $country = field('country_other', 80) ?: 'その他';
+    $country = field('country_other', 80) ?: ($isEn ? 'Other' : 'その他');
 }
-$lang = field('lang', 5) === 'en' ? '英語' : '日本語';
 $page = field('page', 300);
 
-// 内覧の希望日時: 2026-12-10 → 2026年12月10日（木）
-function jpDate(string $ymd): string
+// 内覧の希望日時: 2026-12-10 → 2026年12月10日（木） / Thu, 10 Dec 2026
+function fmtDate(string $ymd, bool $en): string
 {
     if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $ymd, $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1])) {
         return '';
     }
-    $dow = ['日', '月', '火', '水', '木', '金', '土'][(int)date('w', mktime(0, 0, 0, (int)$m[2], (int)$m[3], (int)$m[1]))];
+    $ts = mktime(0, 0, 0, (int)$m[2], (int)$m[3], (int)$m[1]);
+    if ($en) {
+        return date('D, j M Y', $ts);
+    }
+    $dow = ['日', '月', '火', '水', '木', '金', '土'][(int)date('w', $ts)];
     return sprintf('%d年%d月%d日（%s）', (int)$m[1], (int)$m[2], (int)$m[3], $dow);
 }
-
-$lines = [];
-$lines[] = '下鴨別庵のサイトから、お問い合わせが届きました。';
-$lines[] = '';
-$lines[] = '■ ご用件';
-$lines[] = $types[$type];
+$choices = [];  // [第n希望 => [ja, en]]
 if ($type === 'viewing') {
     foreach ([1, 2, 3] as $n) {
-        $d = jpDate(field('date' . $n, 10));
+        $d = field('date' . $n, 10);
         $t = field('time' . $n, 20);
-        if ($d !== '' || $t !== '') {
-            $lines[] = '';
-            $lines[] = "■ 第{$n}希望（日本時間）";
-            $lines[] = trim($d . ' ' . $t);
+        if (fmtDate($d, false) !== '' || $t !== '') {
+            $choices[$n] = [trim(fmtDate($d, false) . ' ' . $t), trim(fmtDate($d, true) . ($t !== '' ? ', ' . $t : ''))];
         }
     }
+}
+$nameJa = $family . ' ' . $given;
+$nameEn = $given . ' ' . $family;
+$sentAt = (new DateTimeImmutable('now', new DateTimeZone('Asia/Tokyo')))->format('Y年n月j日 H:i');
+
+mb_language('uni');
+mb_internal_encoding('UTF-8');
+
+function sendMail(string $to, string $subject, string $body, string $fromName, string $fromAddr, ?string $replyTo = null): bool
+{
+    // 英数字だけの名前は "" で囲む(( ) や , が名前の一部として扱われるように)
+    $name = preg_match('/^[\x20-\x7E]+$/', $fromName)
+        ? '"' . addcslashes($fromName, '"\\') . '"'
+        : mb_encode_mimeheader($fromName, 'UTF-8');
+    $headers = ['From' => $name . ' <' . $fromAddr . '>'];
+    if ($replyTo !== null) {
+        $headers['Reply-To'] = $replyTo;
+    }
+    return mb_send_mail($to, preg_replace('/[\r\n]+/', ' ', $subject), $body, $headers);
+}
+
+// ---------- 1) 担当者への通知 ----------
+$lines = [];
+$lines[] = '下鴨別庵のサイトから、お問い合わせが届きました。';
+$lines[] = 'お客様には、受付の自動返信メール（' . ($isEn ? '英語' : '日本語') . '）をお送りしています。';
+$lines[] = '';
+$lines[] = '■ ご用件';
+$lines[] = $types[$type]['ja'];
+foreach ($choices as $n => $c) {
+    $lines[] = '';
+    $lines[] = "■ 第{$n}希望（日本時間）";
+    $lines[] = $c[0];
 }
 if ($message !== '') {
     $lines[] = '';
@@ -120,7 +169,7 @@ if ($message !== '') {
 }
 $lines[] = '';
 $lines[] = '■ お名前';
-$lines[] = $family . ' ' . $given;
+$lines[] = $nameJa;
 if ($kana !== '') {
     $lines[] = '';
     $lines[] = '■ ふりがな';
@@ -137,26 +186,164 @@ $lines[] = '■ 電話番号';
 $lines[] = $tel !== '' ? $tel : '（未入力）';
 $lines[] = '';
 $lines[] = '――――――――――――――――';
-$lines[] = '表示言語：' . $lang;
-$lines[] = '送信日時：' . (new DateTimeImmutable('now', new DateTimeZone('Asia/Tokyo')))->format('Y年n月j日 H:i');
+$lines[] = '表示言語：' . ($isEn ? '英語' : '日本語');
+$lines[] = '送信日時：' . $sentAt;
 if ($page !== '') {
     $lines[] = '送信したページ：' . $page;
 }
 $lines[] = '';
 $lines[] = 'このメールに返信すると、お客様（' . $email . '）に届きます。';
 
-$subject = '【下鴨別庵】' . $types[$type] . '：' . $family . ' ' . $given . ' 様';
-$subject = preg_replace('/[\r\n]+/', ' ', $subject);
-
-mb_language('uni');
-mb_internal_encoding('UTF-8');
-$headers = [
-    'From' => mb_encode_mimeheader('下鴨別庵 お問い合わせフォーム', 'UTF-8') . ' <' . $from . '>',
-    'Reply-To' => $email,
-];
-
-$sent = mb_send_mail(implode(', ', $to), $subject, implode("\n", $lines), $headers);
+$sent = sendMail(
+    implode(', ', $to),
+    '【下鴨別庵】' . $types[$type]['ja'] . '：' . $nameJa . ' 様',
+    implode("\n", $lines),
+    '下鴨別庵 お問い合わせフォーム',
+    $from,
+    $email
+);
 if (!$sent) {
     respond(500, ['ok' => false, 'error' => 'mail']);
 }
+
+// ---------- 2) お客様への自動返信(届かなくても、担当者には届いているので成功として返す) ----------
+$rule = '=================================================================';
+$sign = [
+    '──────────────────────────────────',
+    '株式会社プリンシパルホーム',
+    '〒194-0012 東京都町田市金森3丁目23-11',
+    'フリーダイヤル：0120-021-541　TEL：042-706-8386',
+    'https://pr-h.jp/',
+    '下鴨別庵 特設サイト：https://pr-h.jp/shimogamobetsuan/',
+    '──────────────────────────────────',
+];
+$r = [];
+if (!$isEn) {
+    $subject = $type === 'viewing' ? '【下鴨別庵】内覧のお申し込みを承りました' : '【下鴨別庵】お問い合わせを承りました';
+    $r[] = $nameJa . ' 様';
+    $r[] = '';
+    if ($type === 'viewing') {
+        $r[] = 'このたびは、京都・下鴨の邸宅「下鴨別庵」の内覧にお申し込みいただき、';
+        $r[] = '誠にありがとうございます。';
+        $r[] = '株式会社プリンシパルホームでございます。';
+        $r[] = '';
+        $r[] = 'お申し込みの内容を拝見のうえ、担当者より3営業日以内に、';
+        $r[] = '内覧の日時と当日のご案内をご連絡申し上げます。';
+        $r[] = '内覧日時は、担当者からのご連絡をもって確定となります。';
+        $r[] = '今しばらくお待ちくださいますよう、お願い申し上げます。';
+        $r[] = '';
+        $r[] = '三階の窓から望む高野川と対岸の桜並木、三つの階をつなぐ螺旋階段、';
+        $r[] = '洗い出しの土間を、どうぞ現地でお確かめくださいませ。';
+    } else {
+        $r[] = 'このたびは、京都・下鴨の邸宅「下鴨別庵」へお問い合わせいただき、';
+        $r[] = '誠にありがとうございます。';
+        $r[] = '株式会社プリンシパルホームでございます。';
+        $r[] = '';
+        $r[] = 'お問い合わせの内容を拝見のうえ、担当者より3営業日以内に、';
+        $r[] = 'メールにてご返信申し上げます。';
+        $r[] = '今しばらくお待ちくださいますよう、お願い申し上げます。';
+    }
+    $r[] = '';
+    $r[] = '万が一、3営業日を過ぎても担当者からの連絡がない場合は、';
+    $r[] = '誠に恐れ入りますが、下記の窓口までお問い合わせくださいませ。';
+    $r[] = '';
+    $r[] = '【お問い合わせ窓口】';
+    $r[] = 'フリーダイヤル：0120-021-541';
+    $r[] = '受付時間：9:30〜18:00（火曜・水曜定休）';
+    $r[] = '';
+    $r[] = 'お申し込みの内容は以下のとおりです。';
+    $r[] = '念のため、お間違いがないかご確認くださいませ。';
+    $r[] = '';
+    $r[] = $rule;
+    $r[] = '■物件名：下鴨別庵（京都市左京区田中上柳町）';
+    $r[] = '■ご用件：' . $types[$type]['ja'];
+    if ($choices) {
+        $r[] = '■ご希望の内覧日時（日本時間）';
+        foreach ($choices as $n => $c) {
+            $r[] = '　第' . ['', '一', '二', '三'][$n] . '希望：' . $c[0];
+        }
+    }
+    $r[] = '■お名前：' . $nameJa;
+    if ($kana !== '') {
+        $r[] = '■ふりがな：' . $kana;
+    }
+    $r[] = '■お住まいの国・地域：' . ($country !== '' ? $country : '（未入力）');
+    $r[] = '■電話番号：' . ($tel !== '' ? $tel : '（未入力）');
+    $r[] = '■メールアドレス：' . $email;
+    $r[] = '■ご質問・ご要望：';
+    $r[] = $message !== '' ? $message : '（なし）';
+    $r[] = $rule;
+    $r[] = '';
+    $r[] = '※本メールは送信専用のアドレスからお送りしております。';
+    $r[] = '　ご返信いただいてもお答えいたしかねますので、ご了承くださいませ。';
+    $r[] = '※本メールにお心当たりのない場合は、お手数ですが上記窓口までご連絡ください。';
+    $r[] = '';
+    $r = array_merge($r, $sign);
+    $fromName = '株式会社プリンシパルホーム（下鴨別庵）';
+} else {
+    $subject = $type === 'viewing'
+        ? '[Shimogamo Betsuan] We have received your viewing request'
+        : '[Shimogamo Betsuan] We have received your enquiry';
+    $r[] = 'Dear ' . $nameEn . ',';
+    $r[] = '';
+    if ($type === 'viewing') {
+        $r[] = 'Thank you for requesting a private viewing of Shimogamo Betsuan,';
+        $r[] = 'a residence in Shimogamo, Kyoto. This is Principal Home Co., Ltd.';
+        $r[] = '';
+        $r[] = 'Our staff will review your request and contact you by email within';
+        $r[] = 'three business days to arrange the date, time and details of your visit.';
+        $r[] = 'Your viewing is confirmed once you receive that email.';
+        $r[] = '';
+        $r[] = 'We look forward to showing you the view of the Takano River and the';
+        $r[] = 'cherry trees from the third floor, the spiral staircase that links all';
+        $r[] = 'three floors, and the pebble-finished doma entrance.';
+    } else {
+        $r[] = 'Thank you for contacting us about Shimogamo Betsuan,';
+        $r[] = 'a residence in Shimogamo, Kyoto. This is Principal Home Co., Ltd.';
+        $r[] = '';
+        $r[] = 'Our staff will review your message and reply by email within';
+        $r[] = 'three business days.';
+    }
+    $r[] = '';
+    $r[] = 'If you have not heard from us after three business days, please';
+    $r[] = 'contact us again through the form on our website, or call us:';
+    $r[] = '  +81-42-706-8386 (from outside Japan)';
+    $r[] = '  0120-021-541 (toll-free within Japan)';
+    $r[] = '  9:30-18:00 Japan time, closed on Tuesdays and Wednesdays';
+    $r[] = '';
+    $r[] = 'Here is a copy of your request:';
+    $r[] = '';
+    $r[] = $rule;
+    $r[] = 'Property: Shimogamo Betsuan (Tanaka Kamiyanagi-cho, Sakyo-ku, Kyoto)';
+    $r[] = 'Enquiry: ' . $types[$type]['en'];
+    if ($choices) {
+        $r[] = 'Preferred viewing dates (Japan time):';
+        foreach ($choices as $n => $c) {
+            $r[] = '  ' . ['', '1st', '2nd', '3rd'][$n] . ' choice: ' . $c[1];
+        }
+    }
+    $r[] = 'Name: ' . $nameEn;
+    $r[] = 'Country / region: ' . ($country !== '' ? $country : '-');
+    $r[] = 'Phone: ' . ($tel !== '' ? $tel : '-');
+    $r[] = 'Email: ' . $email;
+    $r[] = 'Message:';
+    $r[] = $message !== '' ? $message : '-';
+    $r[] = $rule;
+    $r[] = '';
+    $r[] = '* This email was sent from a send-only address. Replies to this';
+    $r[] = '  address cannot be answered.';
+    $r[] = '* If you did not make this request, please let us know using the';
+    $r[] = '  contact details above.';
+    $r[] = '';
+    $r[] = '──────────────────────────────────';
+    $r[] = 'Principal Home Co., Ltd.';
+    $r[] = '3-23-11 Kanamori, Machida-shi, Tokyo 194-0012, Japan';
+    $r[] = 'Tel: +81-42-706-8386';
+    $r[] = 'https://pr-h.jp/';
+    $r[] = 'Shimogamo Betsuan: https://pr-h.jp/shimogamobetsuan/?lang=en';
+    $r[] = '──────────────────────────────────';
+    $fromName = 'Principal Home (Shimogamo Betsuan)';
+}
+sendMail($email, $subject, implode("\n", $r), $fromName, $from);
+
 respond(200, ['ok' => true]);
