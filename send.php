@@ -56,6 +56,12 @@ function field(string $name, int $max = 200, bool $multiline = false): string
     if (!is_string($v)) {
         return '';
     }
+    // 文字コード: ブラウザからは UTF-8 で届く。UTF-8 として正しくない値(古い端末・外部ツールからの送信など)は
+    // 日本語の文字コード(Shift_JIS / EUC-JP / JIS)を推定して UTF-8 に直し、それでも直せない分は取り除く(化けた文字をメールに流さない)
+    if (!mb_check_encoding($v, 'UTF-8')) {
+        $enc = mb_detect_encoding($v, ['SJIS-win', 'eucJP-win', 'ISO-2022-JP'], true);
+        $v = $enc ? mb_convert_encoding($v, 'UTF-8', $enc) : mb_scrub($v, 'UTF-8');
+    }
     $v = str_replace("\0", '', $v);
     $v = $multiline ? preg_replace("/\r\n?/", "\n", $v) : preg_replace('/[\r\n\t]+/', ' ', $v);
     $v = trim((string)$v);
@@ -143,11 +149,22 @@ function sendMail(string $to, string $subject, string $body, string $fromName, s
     $name = preg_match('/^[\x20-\x7E]+$/', $fromName)
         ? '"' . addcslashes($fromName, '"\\') . '"'
         : mb_encode_mimeheader($fromName, 'UTF-8');
-    $headers = ['From' => $name . ' <' . $fromAddr . '>'];
+    $headers = [
+        'From' => $name . ' <' . $fromAddr . '>',
+        'MIME-Version' => '1.0',
+        'Content-Type' => 'text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding' => 'base64',
+    ];
     if ($replyTo !== null) {
         $headers['Reply-To'] = $replyTo;
     }
-    return mb_send_mail($to, preg_replace('/[\r\n]+/', ' ', $subject), $body, $headers);
+    // 件名・本文は UTF-8 の BASE64 にして自分で組み立て、mail() で送る(PHP の版による mb_send_mail の違いに左右されないように)。
+    // -f で配送上の差出人(Return-Path)も noreply@pr-h.jp にする。付けないとサーバー既定(apache@サーバー名)になり、
+    // 受信側の SPF 認証が pr-h.jp で行われず、差出人とも一致しないため迷惑メールに入りやすい。
+    // (mb_send_mail は PHP の版によって5番目の引数 -f を sendmail に渡さないことがあるため使わない)
+    $subject = mb_encode_mimeheader(preg_replace('/[\r\n]+/', ' ', $subject), 'UTF-8', 'B', "\r\n");
+    $body = chunk_split(base64_encode(str_replace("\n", "\r\n", $body)), 76, "\r\n");
+    return mail($to, $subject, $body, $headers, '-f' . $fromAddr);
 }
 
 // ---------- 1) 担当者への通知 ----------
