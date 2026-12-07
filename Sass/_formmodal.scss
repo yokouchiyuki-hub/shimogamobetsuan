@@ -39,6 +39,8 @@ html:has(.p-formmodal[open]) .l-fixed { display: none; }
 @keyframes form-sheet-up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 .p-form {
+  // 迷惑送信よけの欄: 人には見せず(画面の外へ)、読み上げもしない。ロボットが埋めると send.php が送らずに終える
+  &__hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
   padding: 20px 20px calc(32px + env(safe-area-inset-bottom));
   @media (min-width: 769px) { padding: 28px 40px 40px; }
   // 進み具合: 1 入力 → 2 確認 → 3 送信

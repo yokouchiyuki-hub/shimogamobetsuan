@@ -797,8 +797,9 @@
   //   closed: 定休日の曜日(0=日 … 6=土)  maxDays: 何日先まで選べるか  phone: 当日のご予約の電話番号  replyDays: 返信までの営業日数
   var VIEW = { closed: [2, 3], maxDays: 180, phone: '0120-021-541', replyDays: 3 };
   // 開く: 内覧予約・カタログ請求のボタン。1 入力 → 2 確認 → 3 完了(thanks.html)の順に進む。
-  // FORM_ENDPOINT が空のあいだは、どこにも送らずに完了ページへ進む(確認用)。送信先が決まったら URL を入れる
-  var FORM_ENDPOINT = '';
+  // 送信先: 本番(pr-h.jp)では同じフォルダの send.php がメールで担当者に知らせる(宛先はサーバーの send-config.php)。
+  // それ以外(GitHub Pages の確認用など)では、どこにも送らずに完了ページへ進む
+  var FORM_ENDPOINT = /(^|\.)pr-h\.jp$/.test(location.hostname) ? 'send.php' : '';
   var formModal = doc.getElementById('formmodal');
   if (formModal && typeof formModal.showModal === 'function') {
     var fForm = formModal.querySelector('form');
@@ -1100,6 +1101,7 @@
       var data = new FormData(fForm);
       data.append('lang', root.lang);
       data.append('page', location.origin + location.pathname);
+      data.append('country_label', optText(fCountry));  // 国・地域は表示名でも送る(メールで読みやすく)
       fetch(FORM_ENDPOINT, { method: 'POST', body: data, headers: { Accept: 'application/json' } })
         .then(function (res) { if (!res.ok) throw new Error(res.status); goThanks(); })
         .catch(function () { setSending(false); fError.hidden = false; });
