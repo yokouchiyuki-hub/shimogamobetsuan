@@ -414,15 +414,15 @@ if (!$isEn) {
     $r[] = 'Dear ' . $nameEn . ',';
     $r[] = '';
     if ($type === 'viewing') {
-        $r[] = 'Thank you for requesting a private viewing of Shimogamo Betsuan,';
-        $r[] = 'a residence in Shimogamo, Kyoto. This is Principal Home Co., Ltd.';
+        $r[] = 'Thank you for requesting a private viewing of the residence';
+        $r[] = '"Shimogamo Betsuan" in Shimogamo, Kyoto.';
         $r[] = '';
         $r[] = 'Our staff will review your request and contact you by email within';
         $r[] = 'three business days to arrange the date, time and details of your visit.';
         $r[] = 'Your viewing is confirmed once you receive that email.';
     } else {
-        $r[] = 'Thank you for contacting us about Shimogamo Betsuan,';
-        $r[] = 'a residence in Shimogamo, Kyoto. This is Principal Home Co., Ltd.';
+        $r[] = 'Thank you for contacting us about the residence';
+        $r[] = '"Shimogamo Betsuan" in Shimogamo, Kyoto.';
         $r[] = '';
         $r[] = 'Our staff will review your message and reply by email within';
         $r[] = 'three business days.';
