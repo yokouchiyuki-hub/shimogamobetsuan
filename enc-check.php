@@ -13,5 +13,6 @@ echo json_encode([
   'mb_internal' => mb_internal_encoding(), 'mb_language' => mb_language(),
   'ctype' => $_SERVER['CONTENT_TYPE'] ?? '',
   'post_hex' => $v === null ? null : bin2hex($v), 'post_utf8' => $v === null ? null : mb_check_encoding($v, 'UTF-8'),
+  'fields' => array_map(static fn($x) => is_string($x) ? ['utf8' => mb_check_encoding($x, 'UTF-8'), 'v' => $x, 'hex' => bin2hex(substr($x, 0, 24))] : null, $_POST),
   'raw_len' => strlen((string)$raw), 'json_hex' => is_array($json) && isset($json['family']) ? bin2hex($json['family']) : null,
 ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
