@@ -231,9 +231,6 @@ if (!$isEn) {
         $r[] = '内覧の日時と当日のご案内をご連絡申し上げます。';
         $r[] = '内覧日時は、担当者からのご連絡をもって確定となります。';
         $r[] = '今しばらくお待ちくださいますよう、お願い申し上げます。';
-        $r[] = '';
-        $r[] = '三階の窓から望む高野川と対岸の桜並木、三つの階をつなぐ螺旋階段、';
-        $r[] = '洗い出しの土間を、どうぞ現地でお確かめください。';
     } else {
         $r[] = 'このたびは、京都・下鴨の邸宅「下鴨別庵」へお問い合わせいただき、';
         $r[] = '誠にありがとうございます。';
@@ -293,10 +290,6 @@ if (!$isEn) {
         $r[] = 'Our staff will review your request and contact you by email within';
         $r[] = 'three business days to arrange the date, time and details of your visit.';
         $r[] = 'Your viewing is confirmed once you receive that email.';
-        $r[] = '';
-        $r[] = 'We look forward to showing you the view of the Takano River and the';
-        $r[] = 'cherry trees from the third floor, the spiral staircase that links all';
-        $r[] = 'three floors, and the pebble-finished doma entrance.';
     } else {
         $r[] = 'Thank you for contacting us about Shimogamo Betsuan,';
         $r[] = 'a residence in Shimogamo, Kyoto. This is Principal Home Co., Ltd.';
