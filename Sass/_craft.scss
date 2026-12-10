@@ -94,6 +94,12 @@
     .p-craft__shot--c { grid-column: 10 / -1; }
   }
 
+  // 植栽の完成イメージ: 縦長2枚を同じ大きさで、左右の端に少し余白
+  &__shots--pair {
+    .p-craft__shot--a { grid-column: 2 / span 5; }
+    .p-craft__shot--b { grid-column: 7 / span 5; }
+  }
+
   // タブレット・SP: そろったグリッド(2列、4:5 に切り抜く)。拡大ポップアップは元の比率
   @include mq(1024) {
     &__top { grid-template-columns: 1fr; row-gap: 32px; }
