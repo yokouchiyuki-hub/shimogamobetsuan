@@ -536,6 +536,19 @@
       var src = t.querySelector('source[type="image/webp"]:not([media])');
       var im = t.querySelector('img');
       var v = (src && (src.getAttribute('srcset') || src.getAttribute('data-lsrcset'))) || (im && (im.getAttribute('src') || im.getAttribute('data-lsrc'))) || '';
+      // 幅ちがいの候補(… 1000w, … 1600w)があれば、拡大表示の実際の大きさ(画面の画素)以上で最小のものを選ぶ。
+      // 大きすぎる画像をブラウザが縮めると、壁の細かい縞などがモアレになるため
+      var cands = v.split(',').map(function (c) { var p = c.trim().split(/\s+/); return { url: p[0], w: parseInt(p[1], 10) || 0 }; }).filter(function (c) { return c.url; });
+      if (cands.length > 1 && cands.every(function (c) { return c.w; })) {
+        var ratio = (im && im.getAttribute('width') && im.getAttribute('height')) ? im.getAttribute('width') / im.getAttribute('height') : 4 / 3;
+        var narrow = window.innerWidth <= 768;
+        var boxW = narrow ? window.innerWidth : window.innerWidth * .92;
+        var boxH = window.innerHeight * (narrow ? .70 : .76);
+        var need = Math.min(boxW, boxH * ratio) * (window.devicePixelRatio || 1);
+        cands.sort(function (x, y) { return x.w - y.w; });
+        for (var i = 0; i < cands.length; i++) { if (cands[i].w >= need) return cands[i].url; }
+        return cands[cands.length - 1].url;
+      }
       return v.split(' ')[0];
     };
     var lbCaption = function (t) {
