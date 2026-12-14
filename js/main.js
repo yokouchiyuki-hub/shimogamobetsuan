@@ -810,13 +810,16 @@
   /* ---------- 内覧予約・お問い合わせのフォーム(ポップアップ) ---------- */
   // 内覧の日取りの設定(他のLP=HASE と同じ決まり: 火・水定休、翌日〜12か月先まで)
   //   closed: 定休日の曜日(0=日 … 6=土)  maxMonths: 何か月先まで選べるか  phone: 当日のご予約の電話番号  replyDays: 返信までの営業日数
-  //   closedDates: ご予約を受け付けない日(臨時休業・イベントなど)。'YYYY-MM-DD' で並べると、定休日と同じくカレンダーで選べなくなる。
-  //                過ぎた日付は自動で関係なくなる(注意書きにも出ない)。例 ['2026-12-29', '2026-12-30']
-  //   closedNote: その理由(注意書き「※12/29(火)…は〇〇ご予約いただけません」の〇〇)。空 '' なら理由なし
+  //   closedPeriods: ご予約を受け付けない期間(会社の休業・臨時休業など)。from〜to('YYYY-MM-DD')の日は、定休日と同じくカレンダーで選べなくなる。
+  //                  表示中の月にかかる期間は、カレンダー下の注意書きにも出る。過ぎた期間は自動で関係なくなる。1日だけなら from と to を同じ日に
+  //                  23期年間カレンダー(2026年10月〜2027年9月、分譲事業部の欄)の休日から(2026-12-14)
   var VIEW = {
     closed: [2, 3], maxMonths: 12, phone: '0120-021-541', replyDays: 3,
-    closedDates: [],
-    closedNote: { ja: '', en: '' }
+    closedPeriods: [
+      { from: '2026-12-26', to: '2027-01-03', ja: '冬期休業', en: 'winter holidays' },
+      { from: '2027-05-04', to: '2027-05-09', ja: 'ゴールデンウィークの休業', en: 'Golden Week holidays' },
+      { from: '2027-08-09', to: '2027-08-15', ja: '夏期休業', en: 'summer holidays' }
+    ]
   };
   // 開く: 内覧予約・カタログ請求のボタン。1 入力 → 2 確認 → 3 完了(thanks.html)の順に進む。
   // 送信先: 本番(pr-h.jp)では同じフォルダの send.php がメールで担当者に知らせる(宛先はサーバーの send-config.php)。
@@ -852,7 +855,8 @@
       var diff = Math.round((Date.UTC(y, m, d) - Date.UTC(t.y, t.m, t.d)) / 86400000);
       var dow = new Date(y, m, d).getDay();
       var closed = VIEW.closed.indexOf(dow) > -1;
-      var special = VIEW.closedDates.indexOf(keyOf(y, m, d)) > -1;  // 臨時休業など
+      var k = keyOf(y, m, d), special = null;  // 会社の休業期間など
+      for (var pi = 0; pi < VIEW.closedPeriods.length; pi++) { var pp = VIEW.closedPeriods[pi]; if (k >= pp.from && k <= pp.to) { special = pp; break; } }
       return { dow: dow, closed: closed, special: special, today: diff === 0, off: diff < 1 || diff > maxDiff() || closed || special };
     };
     // 選べる最後の日 = 今日から maxMonths か月後の同じ日(今日からの日数)
@@ -882,18 +886,17 @@
       if (lang !== 'en') return a.join('・');
       return a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a.join('');
     };
-    // カレンダー下の注意書き(HASE と同じ文): ※火曜・水曜は定休日のためご予約いただけません ＋ これから先の臨時休業日
-    var calNote = function () {
-      var t = jpToday(), lines = [];
+    // カレンダー下の注意書き(HASE と同じ文): ※火曜・水曜は定休日のためご予約いただけません ＋ 表示中の月にかかる休業期間
+    var calNote = function (vy, vm) {
+      var lines = [];
       if (VIEW.closed.length) lines.push(en() ? '* <b>Closed on ' + closedText('en') + '</b>; no viewings on these days' : '※<b>' + closedText('ja') + 'は定休日</b>のためご予約いただけません');
-      var ahead = VIEW.closedDates.filter(function (k) {
-        var q = parseKey(k), diff = Math.round((Date.UTC(q.y, q.m, q.d) - Date.UTC(t.y, t.m, t.d)) / 86400000);
-        return diff >= 1 && diff <= maxDiff();
-      }).sort();
-      if (ahead.length) {
-        var list = ahead.map(function (k) { var q = parseKey(k), dw = new Date(q.y, q.m, q.d).getDay(); return en() ? DOW_EN[dw] + ' ' + q.d + ' ' + MON_EN[q.m] : (q.m + 1) + '/' + q.d + '(' + DOW_JA[dw] + ')'; });
-        lines.push(en() ? '* <b>' + list.join(', ') + '</b>: ' + (VIEW.closedNote.en ? VIEW.closedNote.en + '; ' : '') + 'no viewings on these days' : '※<b>' + list.join('・') + '</b>は' + (VIEW.closedNote.ja || '') + 'ご予約いただけません');
-      }
+      var mFirst = keyOf(vy, vm, 1), mLast = keyOf(vy, vm, new Date(vy, vm + 1, 0).getDate());
+      var md = function (k) { var q = parseKey(k), dw = new Date(q.y, q.m, q.d).getDay(); return en() ? DOW_EN[dw] + ' ' + q.d + ' ' + MON_EN[q.m] : (q.m + 1) + '/' + q.d + '(' + DOW_JA[dw] + ')'; };
+      VIEW.closedPeriods.forEach(function (p) {
+        if (p.to < mFirst || p.from > mLast) return;
+        var span = p.from === p.to ? md(p.from) : md(p.from) + (en() ? ' – ' : '〜') + md(p.to);
+        lines.push(en() ? '* <b>' + span + '</b>: closed for ' + p.en : '※<b>' + span + '</b>は' + p.ja + 'のためご予約いただけません');
+      });
       return lines.length ? '<p class="p-form__cal-note">' + lines.join('<br>') + '</p>' : '';
     };
     var ARROW = { '-1': '<path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.4"/>', '1': '<path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.4"/>' };
@@ -938,11 +941,11 @@
       for (var d = 1; d <= n; d++) {
         var info = dayInfo(r.vy, r.vm, d), key = keyOf(r.vy, r.vm, d);
         var cls = 'p-form__cal-day' + (info.off ? ' is-off' : '') + (info.closed ? ' is-closed' : '') + (info.today ? ' is-today' : '') + (key === sel ? ' is-sel' : '');
-        var why = !info.off ? '' : info.special ? (en() ? 'Not available' : (VIEW.closedNote.ja || '') + 'ご予約いただけません') : info.closed ? (en() ? 'Closed (' + closedText('en') + ')' : '定休日（' + closedText('ja') + '）') : (en() ? 'Not available' : '受付期間外');
+        var why = !info.off ? '' : info.special ? (en() ? 'Closed for ' + info.special.en : info.special.ja + 'のためご予約いただけません') : info.closed ? (en() ? 'Closed (' + closedText('en') + ')' : '定休日（' + closedText('ja') + '）') : (en() ? 'Not available' : '受付期間外');
         h += '<button class="' + cls + '" type="button" data-d="' + key + '" tabindex="' + (key === tab ? '0' : '-1') + '" aria-label="' + fmtLong({ y: r.vy, m: r.vm, d: d }) + (why ? (en() ? ' — ' : '　') + why : '') + '"' + (why ? ' title="' + why + '"' : '') + (info.off ? ' aria-disabled="true"' : '') + (key === sel ? ' aria-pressed="true"' : '') + '>' + d + '</button>';
       }
       h += '</div>';
-      h += calNote();
+      h += calNote(r.vy, r.vm);
       r.cal.innerHTML = h;
     };
     var focusDay = function (r, key) { var el = r.cal.querySelector('[data-d="' + key + '"]'); if (el) el.focus(); };
