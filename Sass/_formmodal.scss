@@ -164,6 +164,7 @@ html:has(.p-formmodal[open]) .l-fixed { display: none; }
     &:focus-visible { outline: 2px solid $c-gold; outline-offset: -2px; }
   }
   &__cal-week, &__cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  &__cal-grid { gap: 3px; }  // 予約できない日を1日ずつの四角で見せる(HASE と同じ)
   &__cal-week { padding-bottom: 4px; border-bottom: 1px solid $c-line-lt; margin-bottom: 4px; span { text-align: center; font-size: 12px; letter-spacing: .04em; color: rgba($c-sumi, .6); } }
   &__cal-day {
     position: relative;
@@ -179,14 +180,14 @@ html:has(.p-formmodal[open]) .l-fixed { display: none; }
     font-variant-numeric: tabular-nums;
     &:hover:not([aria-disabled="true"]) { background: rgba($c-kinari, .9); }
     &:focus-visible { outline: 2px solid $c-gold; outline-offset: -2px; }
-    &.is-closed { background: rgba($c-kinari, .65); }
-    &[aria-disabled="true"] { color: rgba($c-sumi, .28); cursor: not-allowed; }
+    // 予約できない日(過ぎた日・今日・定休日・臨時休業・受付期間外)は、1日ずつグレーの四角に
+    &[aria-disabled="true"] { background: rgba($c-kinari, .75); color: rgba($c-sumi, .28); cursor: not-allowed; }
     // 今日の印(小さな金の点)
     &.is-today::after { content: ""; position: absolute; left: 50%; bottom: 5px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: $c-gold; }
     &.is-sel, &.is-sel:hover { background: $c-sumi; color: $c-kinari; }
   }
-  &__cal-legend { display: flex; align-items: center; gap: 8px; margin: 10px 4px 0; font-size: 12px; line-height: 1.5; color: rgba($c-sumi, .7); [data-lang="en"] { font-family: $f-en; font-size: 13.5px; } }
-  &__cal-swatch { flex: none; width: 14px; height: 14px; border: 1px solid $c-line-lt; background: rgba($c-kinari, .65); }
+  // カレンダー下の注意書き(※火曜・水曜は定休日のためご予約いただけません)
+  &__cal-note { margin: 10px 4px 0; font-size: 12px; line-height: 1.7; letter-spacing: .02em; color: rgba($c-sumi, .7); b { font-weight: 600; color: $c-sumi; } html[lang="en"] & { font-family: $f-en; font-size: 13.5px; } }
   // 日付の下の注意書き
   &__viewnote {
     display: grid;
