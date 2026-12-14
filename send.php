@@ -284,38 +284,28 @@ function smtpSend(array $c, string $from, array $rcpts, string $data): ?string
 $lines = [];
 $lines[] = '下鴨別庵のサイトから、お問い合わせが届きました。';
 $lines[] = 'お客様には、受付の自動返信メール（' . ($isEn ? '英語' : '日本語') . '）をお送りしています。';
+// 自動返信と同じ「■項目：内容」の一覧にする(担当者が見比べやすいように)
 $lines[] = '';
-$lines[] = '■ ご用件';
-$lines[] = $types[$type]['ja'];
-foreach ($choices as $n => $c) {
-    $lines[] = '';
-    $lines[] = "■ 第{$n}希望（日本時間）";
-    $lines[] = $c[0];
+$lines[] = '=================================================================';
+$lines[] = '■物件名：下鴨別庵（京都市左京区田中上柳町）';
+$lines[] = '■ご用件：' . $types[$type]['ja'];
+if ($choices) {
+    $lines[] = '■ご希望の内覧日時（日本時間）';
+    foreach ($choices as $n => $c) {
+        $lines[] = '　第' . ['', '一', '二', '三'][$n] . '希望：' . $c[0];
+    }
 }
-if ($message !== '') {
-    $lines[] = '';
-    $lines[] = '■ ご質問・ご要望';
-    $lines[] = $message;
-}
-$lines[] = '';
-$lines[] = '■ お名前';
-$lines[] = $nameJa;
+$lines[] = '■お名前：' . $nameJa;
 if ($kana !== '') {
-    $lines[] = '';
-    $lines[] = '■ ふりがな';
-    $lines[] = $kana;
+    $lines[] = '■ふりがな：' . $kana;
 }
+$lines[] = '■お住まいの国・地域：' . ($country !== '' ? $country : '（未入力）');
+$lines[] = '■電話番号：' . ($tel !== '' ? $tel : '（未入力）');
+$lines[] = '■メールアドレス：' . $email;
+$lines[] = '■ご質問・ご要望：';
+$lines[] = $message !== '' ? $message : '（なし）';
+$lines[] = '=================================================================';
 $lines[] = '';
-$lines[] = '■ お住まいの国・地域';
-$lines[] = $country !== '' ? $country : '（未入力）';
-$lines[] = '';
-$lines[] = '■ メールアドレス';
-$lines[] = $email;
-$lines[] = '';
-$lines[] = '■ 電話番号';
-$lines[] = $tel !== '' ? $tel : '（未入力）';
-$lines[] = '';
-$lines[] = '――――――――――――――――';
 $lines[] = '表示言語：' . ($isEn ? '英語' : '日本語');
 $lines[] = '送信日時：' . $sentAt;
 if ($page !== '') {
