@@ -1104,6 +1104,7 @@
     };
     var goThanks = function () {
       var t = fForm.querySelector('input[name="type"]:checked');
+      try { sessionStorage.setItem('sgbLead', '1'); } catch (err) {}  // 完了ページで Meta の Lead を1回だけ送るための目印(直接開いた・再読み込みでは送らない)
       location.href = 'thanks.html?type=' + encodeURIComponent(t ? t.value : 'viewing') + '&lang=' + root.lang;
     };
     fForm.addEventListener('submit', function (e) {

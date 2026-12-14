@@ -28,6 +28,13 @@ s.parentNode.insertBefore(t,s)}(window, document,'script',
 'https://connect.facebook.net/en_US/fbevents.js');
 fbq('init', '954407957033133');
 fbq('track', 'PageView');
+// フォームから送信して来たときだけ、問い合わせ(Lead)を1回送る
+try {
+  if (sessionStorage.getItem('sgbLead')) {
+    sessionStorage.removeItem('sgbLead');
+    fbq('track', 'Lead', { content_name: '下鴨別庵', content_category: new URLSearchParams(location.search).get('type') || 'viewing' });
+  }
+} catch (e) {}
 </script>
 <noscript><img height="1" width="1" style="display:none"
 src="https://www.facebook.com/tr?id=954407957033133&ev=PageView&noscript=1"
