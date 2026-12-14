@@ -21,20 +21,21 @@
   }
 
   /* ---------- 言語切替 ---------- */
-  var META = {
-    ja: {
-      title: '下鴨別庵｜京都市左京区田中上柳町',
-      desc: '京都・下鴨、高野川のほとりに誕生する三層の邸宅。鴨川デルタと糺の森にほど近い、田中上柳町の住まい。先着申込受付中。'
-    },
-    en: {
-      title: 'Shimogamo Betsuan | Tanaka Kamiyanagi-cho, Kyoto',
-      desc: 'A three-storey residence on the banks of the Takano River in Shimogamo, Kyoto — close to the Kamo River Delta and Tadasu no Mori. Now accepting applications.'
-    }
-  };
-  var langButtons = doc.querySelectorAll('[data-set-lang]');
   var metaDesc = doc.querySelector('meta[name="description"]');
   var ogTitle = doc.querySelector('meta[property="og:title"]');
   var ogDesc = doc.querySelector('meta[property="og:description"]');
+  // 日本語のタイトル・説明文は HTML に書いたものをそのまま使う(二重管理で古い文に戻らないように)
+  var META = {
+    ja: {
+      title: doc.title,
+      desc: metaDesc ? metaDesc.getAttribute('content') : ''
+    },
+    en: {
+      title: 'Shimogamo Betsuan | A new home in Shimogamo, Kyoto, 2 min from Demachiyanagi',
+      desc: 'A newly built three-storey home on the Takano River in Shimogamo, Kyoto, a 2-minute walk from Demachiyanagi Station. Wooden construction, 3LDK, 129.82㎡, completed December 2026. Now accepting applications.'
+    }
+  };
+  var langButtons = doc.querySelectorAll('[data-set-lang]');
 
   var lbLabelUpdate = null;  // 写真拡大の aria-label を言語に合わせて更新する
   var formLangUpdate = null;  // フォームの選択肢・入力例を言語に合わせて更新する
