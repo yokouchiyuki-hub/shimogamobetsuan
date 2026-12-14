@@ -326,6 +326,35 @@ if (!$sent) {
     respond(500, ['ok' => false, 'error' => 'mail']);
 }
 
+// ---------- 1.5) AI振り分けシステム(お客様対応管理表)へも送る ----------
+// jp サイトのほかのフォームと同じ仕組み(Cloudflare Worker → 全件シート → GAS で判定・社内通知)。
+// 送る部品は同じサーバーの pr-h.jp テーマのものを使う。失敗してもフォームは止めない(メールは上で送れている)。
+// form_type は shimogamo_viewing / shimogamo_brochure / shimogamo_question(Worker と GAS に登録済み)。
+$asDir = __DIR__ . '/../wp-content/themes/pr-h.jp/phpinc';
+if (is_file($asDir . '/define.php') && is_file($asDir . '/apps_script_client.php')) {
+    try {
+        require_once $asDir . '/define.php';
+        require_once $asDir . '/apps_script_client.php';
+        $note = ['ご用件：' . $types[$type]['ja']];
+        foreach ($choices as $n => $c) {
+            $note[] = '第' . ['', '一', '二', '三'][$n] . '希望：' . $c[0];
+        }
+        $note[] = '表示言語：' . ($isEn ? '英語' : '日本語');
+        send_to_apps_script('shimogamo_' . $type, [
+            'name' => $nameJa,
+            'tel' => $tel,
+            'email' => $email,
+            'address' => '',
+            'body' => implode("\n", $lines),
+            'note' => implode(' / ', $note),
+        ]);
+    } catch (Throwable $e) {
+        error_log('[shimogamobetsuan send.php] AI振り分け連携で例外: ' . $e->getMessage());
+    }
+} else {
+    error_log('[shimogamobetsuan send.php] AI振り分け連携の部品が見つからないためスキップ: ' . $asDir);
+}
+
 // ---------- 2) お客様への自動返信(届かなくても、担当者には届いているので成功として返す) ----------
 $rule = '=================================================================';
 $sign = [
