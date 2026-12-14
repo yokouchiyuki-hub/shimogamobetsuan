@@ -584,7 +584,7 @@
         pre.src = big;
       }
       var cap = lbCaption(t);
-      if (cap) lbCap.innerHTML = cap; else lbCap.textContent = lbImg.alt;  // キャプションが無ければ alt を出す
+      lbCap.innerHTML = cap;  // 拡大表示の説明は専用の文(data-lb-cap-*・figcaption)だけ。alt は出さない
       lbCap.hidden = !lbCap.textContent;
       lbNow.textContent = lbIndex + 1;
       lbTotal.textContent = lbGroup.length;
